@@ -1,27 +1,30 @@
 package seeders
 
 import (
-	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/database/postgres"
+	"fmt"
+
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models"
 	"gorm.io/gorm"
 )
 
 func SeedPermissions(db *gorm.DB) error {
-	permissions := []models.Permission{
-		{Name: "create_report"},
-		{Name: "edit_own_report"},
-		{Name: "delete_own_report"},
-		{Name: "edit_any_report"},
-		{Name: "delete_any_report"},
-		{Name: "manage_users"},
-		{Name: "ban_users"},
-		{Name: "manage_roles"},
-		{Name: "manage_permissions"},
+	names := []string{
+		"create_report",
+		"edit_own_report",
+		"delete_own_report",
+		"edit_any_report",
+		"delete_any_report",
+		"manage_users",
+		"ban_users",
+		"manage_roles",
+		"manage_permissions",
 	}
 
-	for _, permission := range permissions {
-
-		postgres.DB.Where("name = ?", permission.Name).FirstOrCreate(&permission)
+	for _, name := range names {
+		permission := models.Permission{Name: name}
+		if err := db.Where("name = ?", name).FirstOrCreate(&permission).Error; err != nil {
+			return fmt.Errorf("seed permission %q: %w", name, err)
+		}
 	}
 	return nil
 }
