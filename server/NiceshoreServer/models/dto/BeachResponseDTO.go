@@ -23,6 +23,8 @@ type BeachResponseDTO struct {
 	Latitude       string             `json:"latitude"`
 	Longitude      string             `json:"longitude"`
 	Status         string             `json:"status"`
+	ImageURL       string             `json:"image_url"`
+	Timezone       string             `json:"timezone"`
 	CurrentTide    *CurrentTideDTO    `json:"current_tide"`
 	TidePrediction *TidePredictionDTO `json:"tide_prediction"`
 }
