@@ -2,10 +2,13 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -62,50 +65,87 @@ type CurrentTideResponse struct {
 	Height float64   `json:"height"`
 }
 
+// httpClient gives up after 10 seconds, so a slow WorldTides can't hang our requests.
+var httpClient = &http.Client{Timeout: 10 * time.Second}
+
+// Tides are predictions that don't change from minute to minute, so each
+// location is fetched at most once per tideCacheTTL.
+const tideCacheTTL = 30 * time.Minute
+
+type cachedTides struct {
+	data      *WorldTidesResponse
+	fetchedAt time.Time
+}
+
+var (
+	tideCacheMu sync.Mutex
+	tideCache   = make(map[string]cachedTides)
+)
+
+// GetTides returns tide data for a location, from the cache when it is fresh.
 func GetTides(latitude, longitude, apiKey string) (*WorldTidesResponse, error) {
+	key := latitude + "," + longitude
+
+	tideCacheMu.Lock()
+	entry, found := tideCache[key]
+	tideCacheMu.Unlock()
+
+	if found && time.Since(entry.fetchedAt) < tideCacheTTL {
+		return entry.data, nil
+	}
+
+	data, err := fetchTides(latitude, longitude, apiKey)
+	if err != nil {
+		return nil, err
+	}
+
+	tideCacheMu.Lock()
+	tideCache[key] = cachedTides{data: data, fetchedAt: time.Now()}
+	tideCacheMu.Unlock()
+
+	return data, nil
+}
+
+func fetchTides(latitude, longitude, apiKey string) (*WorldTidesResponse, error) {
+	// Start an hour ago so there is always a reading in the past (needed for the
+	// "current" tide) and cover a day ahead so the cached data stays usable.
+	start := time.Now().Add(-time.Hour)
 
 	params := url.Values{}
-
 	params.Set("heights", "")
 	params.Set("extremes", "")
 	params.Set("lat", latitude)
 	params.Set("lon", longitude)
 	params.Set("datum", "CD")
+	params.Set("start", strconv.FormatInt(start.Unix(), 10))
+	params.Set("length", strconv.Itoa(int((24 * time.Hour).Seconds())))
 	params.Set("key", apiKey)
 
-	apiURL := "https://www.worldtides.info/api/v3?" + params.Encode()
-
-	resp, err := http.Get(apiURL)
+	resp, err := httpClient.Get("https://www.worldtides.info/api/v3?" + params.Encode())
 	if err != nil {
-		return nil, fmt.Errorf(
-			"failed to call WorldTides: %w",
-			err,
-		)
+		// A *url.Error message contains the full URL, API key included.
+		// Keep only the underlying cause so the key never ends up in logs or responses.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return nil, fmt.Errorf("failed to call WorldTides: %w", err)
 	}
 
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf(
-			"WorldTides HTTP error: %d",
-			resp.StatusCode,
-		)
+		return nil, fmt.Errorf("WorldTides HTTP error: %d", resp.StatusCode)
 	}
 
 	var data WorldTidesResponse
 
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return nil, fmt.Errorf(
-			"failed to decode WorldTides response: %w",
-			err,
-		)
+		return nil, fmt.Errorf("failed to decode WorldTides response: %w", err)
 	}
 
 	if data.Status != 200 {
-		return nil, fmt.Errorf(
-			"WorldTides API error: %s",
-			data.Error,
-		)
+		return nil, fmt.Errorf("WorldTides API error: %s", data.Error)
 	}
 
 	return &data, nil
