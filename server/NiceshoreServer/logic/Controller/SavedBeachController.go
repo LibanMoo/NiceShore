@@ -1,76 +1,63 @@
 package Controller
 
 import (
+	"errors"
+	"log"
 	"net/http"
 
-	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/config"
+	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/middleware"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models/dto"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/repository"
-	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/services"
-
-	"fmt"
-	"os"
-
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func SaveBeach(c *gin.Context) {
-
-	fmt.Println("reached save beach controller")
-
-	var request dto.SaveBeachRequestDTO
-
-	if err := c.ShouldBindJSON(&request); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": err.Error(),
-		})
+	userID, ok := middleware.CurrentUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not signed in"})
 		return
 	}
 
-	userID, err := uuid.Parse(request.UserID)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid user ID",
-		})
+	var request dto.SaveBeachRequestDTO
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	beachID, err := uuid.Parse(request.BeachID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid beach ID",
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid beach ID"})
 		return
 	}
 
-	// Check if already saved
+	if _, err := repository.GetBeach(beachID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Beach not found"})
+			return
+		}
+		log.Printf("save beach: loading beach %s: %v", beachID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save beach"})
+		return
+	}
+
 	saved, err := repository.IsBeachSaved(userID, beachID)
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to check saved beach",
-		})
+		log.Printf("save beach: checking saved: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check saved beach"})
 		return
 	}
-
 	if saved {
-		c.JSON(http.StatusConflict, gin.H{
-			"error": "Beach is already saved",
-		})
+		c.JSON(http.StatusConflict, gin.H{"error": "Beach is already saved"})
 		return
 	}
 
-	savedBeach := &models.SavedBeach{
-		UserID:  userID,
-		BeachID: beachID,
-	}
-
+	savedBeach := &models.SavedBeach{UserID: userID, BeachID: beachID}
 	if err := repository.SaveBeach(savedBeach); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to save beach",
-		})
+		log.Printf("save beach: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save beach"})
 		return
 	}
 
@@ -81,150 +68,52 @@ func SaveBeach(c *gin.Context) {
 }
 
 func GetSavedBeaches(c *gin.Context) {
-
-	userIDString := c.Param("userId")
-
-	userID, err := uuid.Parse(userIDString)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid user ID",
-		})
+	userID, ok := middleware.CurrentUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not signed in"})
 		return
 	}
 
 	beaches, err := repository.GetSavedBeaches(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve saved beaches",
-		})
+		log.Printf("list saved beaches: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve saved beaches"})
 		return
 	}
 
-	config.LoadEnv()
-	apiKey := os.Getenv("WORLD_TIDES_API_KEY")
+	apiKey := worldTidesAPIKey()
 
-	if apiKey == "" {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "WorldTides API key is not configured",
-		})
-		return
-	}
-
-	var response []dto.SavedBeachResponseDTO
-
+	response := make([]dto.SavedBeachResponseDTO, 0, len(beaches))
 	for _, beach := range beaches {
-
-		tides, err := services.GetTides(
-			beach.Latitude,
-			beach.Longitude,
-			apiKey,
-		)
-
-		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{
-				"error": err.Error(),
-			})
-			return
-		}
-
-		currentTide, err := services.GetCurrentTide(tides, beach.Timezone)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to retrieve current tide",
-			})
-			return
-		}
-		var currentTideDTO *dto.CurrentTideDTO
-
-		if currentTide != nil {
-			currentTideDTO = &dto.CurrentTideDTO{
-				Date:   currentTide.Date,
-				Height: currentTide.Height,
-			}
-		}
-
-		response = append(response, dto.SavedBeachResponseDTO{
-			ID:             beach.ID,
-			Name:           beach.Name,
-			Description:    beach.Description,
-			Latitude:       beach.Latitude,
-			Longitude:      beach.Longitude,
-			Status:         beach.Status,
-			CurrentTide:    currentTideDTO,
-			TidePrediction: nil,
-		})
-
-		tidePrediction, err := services.PredictTideDirection(tides, beach.Timezone)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to predict tide direction",
-			})
-			return
-		}
-		var tidePredictionDTO *dto.TidePredictionDTO
-
-		if tidePrediction != nil {
-			tidePredictionDTO = &dto.TidePredictionDTO{
-				Direction:      tidePrediction.Direction,
-				CurrentHeight:  tidePrediction.CurrentHeight,
-				CurrentTime:    tidePrediction.CurrentTime,
-				UpcomingHeight: tidePrediction.UpcomingHeight,
-				UpcomingTime:   tidePrediction.UpcomingTime,
-				Change:         tidePrediction.Change,
-			}
-		}
-
-		response = append(response, dto.SavedBeachResponseDTO{
-			ID:             beach.ID,
-			Name:           beach.Name,
-			Description:    beach.Description,
-			Latitude:       beach.Latitude,
-			Longitude:      beach.Longitude,
-			Status:         beach.Status,
-			CurrentTide:    currentTideDTO,
-			TidePrediction: tidePredictionDTO,
-		})
-
+		response = append(response, buildBeachResponse(beach, apiKey))
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"beaches": response,
-	})
+	c.JSON(http.StatusOK, gin.H{"beaches": response})
 }
 
 func RemoveSavedBeach(c *gin.Context) {
-
-	userIDString := c.Param("userId")
-	beachIDString := c.Param("beachId")
-
-	userID, err := uuid.Parse(userIDString)
-
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid user ID",
-		})
+	userID, ok := middleware.CurrentUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not signed in"})
 		return
 	}
 
-	beachID, err := uuid.Parse(beachIDString)
-
+	beachID, err := uuid.Parse(c.Param("beachId"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid beach ID",
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid beach ID"})
 		return
 	}
 
-	err = repository.RemoveSavedBeach(userID, beachID)
-
+	removed, err := repository.RemoveSavedBeach(userID, beachID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to remove saved beach",
-		})
+		log.Printf("remove saved beach: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove saved beach"})
+		return
+	}
+	if !removed {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Beach is not in your saved beaches"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Beach removed from saved beaches",
-	})
+	c.JSON(http.StatusOK, gin.H{"message": "Beach removed from saved beaches"})
 }
