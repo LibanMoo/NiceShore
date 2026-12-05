@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"log"
 	"os"
 	"time"
 
@@ -11,29 +10,31 @@ import (
 	"github.com/google/uuid"
 )
 
+const RefreshTokenTTL = 30 * 24 * time.Hour // 30 days
+
 func GenerateRefreshToken(userID uuid.UUID) (string, error) {
-	refreshTokenTime := time.Now().Add(time.Hour * 24 * 30) // 30 days
+	now := time.Now()
+	expiresAt := now.Add(RefreshTokenTTL)
+
 	claims := jwt.MapClaims{
-		"user_id": userID,
-		"exp":     refreshTokenTime.Unix(),
+		"user_id": userID.String(),
+		"iat":     now.Unix(),
+		"exp":     expiresAt.Unix(),
+		"jti":     uuid.NewString(), // makes every token unique, even two made in the same second
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-
-	log.Printf("Generating refresh token for user ID: %s", userID)
-
-	tokenString, err := token.SignedString([]byte(os.Getenv("JWT_REFRESH_SECRET_KEY")))
+	tokenString, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).
+		SignedString([]byte(os.Getenv("JWT_REFRESH_SECRET_KEY")))
 	if err != nil {
 		return "", err
 	}
 
-	// Store the refresh token in the database
-	refreshToken := &models.RefreshToken{
+	// Store the refresh token so it can be used once and revoked.
+	err = repository.CreateRefreshToken(&models.RefreshToken{
 		Token:     tokenString,
 		UserID:    userID,
-		ExpiresAt: refreshTokenTime,
-	}
-	err = repository.CreateRefreshToken(refreshToken)
+		ExpiresAt: expiresAt,
+	})
 	if err != nil {
 		return "", err
 	}
@@ -42,20 +43,5 @@ func GenerateRefreshToken(userID uuid.UUID) (string, error) {
 }
 
 func ValidateRefreshToken(tokenString string) (jwt.MapClaims, error) {
-	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, jwt.ErrSignatureInvalid
-		}
-		return []byte(os.Getenv("JWT_REFRESH_SECRET_KEY")), nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if !token.Valid {
-		return nil, jwt.ErrInvalidKey
-	}
-	if claims, ok := token.Claims.(jwt.MapClaims); ok {
-		return claims, nil
-	}
-	return nil, jwt.ErrInvalidKey
+	return parseToken(tokenString, os.Getenv("JWT_REFRESH_SECRET_KEY"))
 }
