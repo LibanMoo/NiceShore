@@ -35,16 +35,20 @@ func GetSavedBeaches(userID uuid.UUID) ([]models.Beach, error) {
 	var beaches []models.Beach
 
 	err := postgres.DB.
-		Table("beaches").
+		Select("beaches.*").
 		Joins("JOIN saved_beaches ON saved_beaches.beach_id = beaches.id").
 		Where("saved_beaches.user_id = ?", userID).
+		Order("saved_beaches.created_at DESC").
 		Find(&beaches).Error
 
 	return beaches, err
 }
 
-func RemoveSavedBeach(userID, beachID uuid.UUID) error {
-	return postgres.DB.
+// RemoveSavedBeach reports whether the beach was in the user's list.
+func RemoveSavedBeach(userID, beachID uuid.UUID) (bool, error) {
+	result := postgres.DB.
 		Where("user_id = ? AND beach_id = ?", userID, beachID).
-		Delete(&models.SavedBeach{}).Error
+		Delete(&models.SavedBeach{})
+
+	return result.RowsAffected > 0, result.Error
 }
