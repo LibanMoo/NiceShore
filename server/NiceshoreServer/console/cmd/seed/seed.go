@@ -1,4 +1,4 @@
-package cmd
+package seed
 
 import (
 	"log"
@@ -8,16 +8,14 @@ import (
 )
 
 func Seed(db *gorm.DB) error {
-
 	if err := seeders.SeedPermissions(db); err != nil {
-		log.Fatal("Failed to seed permissions: ", err)
+		return err
 	}
-
 	if err := seeders.SeedRoles(db); err != nil {
-		log.Fatal("Failed to seed roles: ", err)
+		return err
 	}
 	if err := seeders.SeedRolePermissions(db); err != nil {
-		log.Fatal("Failed to seed role permissions: ", err)
+		return err
 	}
 
 	log.Println("Database seeding completed")
