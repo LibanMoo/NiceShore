@@ -18,8 +18,13 @@
   --color-danger: #ba1a1a;
   --shadow-card: 0 10px 25px -5px rgba(0, 51, 102, 0.08), 0 0 0 1px #e2e8f0;
   --shadow-focus: 0 0 0 4px rgba(0, 191, 255, 0.2);
+  --color-deep: #111c2c;
+  /* text typed into inputs */
+  --color-placeholder: #5f6b7a;
 }
 
 body {
   @apply bg-white font-sans text-ink;
 }
+
+button:not(:disabled) { cursor: pointer; }
