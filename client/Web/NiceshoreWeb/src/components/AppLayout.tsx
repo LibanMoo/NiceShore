@@ -1,5 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '../auth/useAuth';
+import { SearchIcon } from './Icons';
+import { LogoMark } from './Logo';
 
 const NAV = [
   { to: '/', label: 'Home', end: true },
@@ -40,10 +42,7 @@ export default function AppLayout() {
           <div className="flex items-center gap-2">
             <Link to="/explore" aria-label="Search beaches"
               className="flex size-11 items-center justify-center rounded-full bg-sand">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" stroke="#003366" />
-                <path d="m20 20-3.6-3.6" stroke="#00BFFF" />
-              </svg>
+              <SearchIcon />
             </Link>
             <Link to="/profile" aria-label="Your profile"
               className="flex size-11 items-center justify-center rounded-full bg-foam font-bold text-ocean">
@@ -55,16 +54,5 @@ export default function AppLayout() {
 
       <Outlet />
     </div>
-  );
-}
-
-function LogoMark() {
-  return (
-    <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true">
-      <rect width="48" height="48" rx="14" fill="#003366" />
-      <path d="M14.5 24a9.5 9.5 0 0 1 19 0z" fill="#00BFFF" />
-      <path d="M9 24c2.5-2.4 5-2.4 7.5 0s5 2.4 7.5 0 5-2.4 7.5 0 5 2.4 7.5 0" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-      <path d="M15 31c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="3" strokeLinecap="round" />
-    </svg>
   );
 }
