@@ -105,3 +105,153 @@ export function TideArrowIcon({ direction, size = 14, label }: { direction: Tide
     </svg>
   );
 }
+
+export function BookmarkIcon({ size = 20, filled = false, className }: IconProps & { filled?: boolean }) {
+  return (
+    <svg {...base} width={size} height={size} className={className} fill={filled ? '#003366' : 'none'} stroke="#003366">
+      <path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z" />
+    </svg>
+  );
+}
+
+export function ArrowLeftIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} stroke="currentColor">
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} stroke="#4A5568">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} stroke="#003366">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function MapIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z" stroke="#003366" />
+      <path d="M9 4v14M15 6v14" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function RefreshIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="M20 12a8 8 0 1 1-2.3-5.6" stroke="#003366" />
+      <path d="M20 4v4h-4" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function PinOffIcon({ size = 44, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} strokeWidth={1.75}>
+      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" stroke="#4A5568" />
+      <path d="M4 4l16 16" stroke="#BA1A1A" />
+    </svg>
+  );
+}
+
+export function InfoIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <circle cx="12" cy="12" r="9" stroke="#003366" />
+      <path d="M12 11v5" stroke="#003366" />
+      <path d="M12 8h.01" stroke="#00BFFF" strokeWidth={2.5} />
+    </svg>
+  );
+}
+
+/** `duotone`: blue shoulders (settings list); plain grey for form fields. */
+export function PersonIcon({ size = 20, className, duotone = false }: IconProps & { duotone?: boolean }) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <circle cx="12" cy="8" r="4" stroke={duotone ? '#003366' : '#4A5568'} />
+      <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" stroke={duotone ? '#00BFFF' : '#4A5568'} />
+    </svg>
+  );
+}
+
+export function CalendarIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} stroke="#4A5568">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
+  );
+}
+
+export function TuneIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="#003366" />
+      <circle cx="15" cy="7" r="2" stroke="#00BFFF" />
+      <circle cx="9" cy="17" r="2" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function BellIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" stroke="#003366" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function GlobeIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <circle cx="12" cy="12" r="9" stroke="#003366" />
+      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function SunIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <circle cx="12" cy="12" r="4" stroke="#003366" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function ShieldIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className}>
+      <path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z" stroke="#003366" />
+      <path d="m9 12 2 2 4-4" stroke="#00BFFF" />
+    </svg>
+  );
+}
+
+export function TrashIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} stroke="#BA1A1A">
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+    </svg>
+  );
+}
+
+export function LogoutIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} className={className} stroke="#BA1A1A">
+      <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+    </svg>
+  );
+}
