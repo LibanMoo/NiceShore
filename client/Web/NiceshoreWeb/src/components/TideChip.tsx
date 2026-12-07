@@ -8,10 +8,22 @@ const CHIP_BG: Record<TideDirection, string> = {
   slack: 'bg-sand',
 };
 
-export function TideChip({ direction }: { direction: TideDirection }) {
+type TideChipProps = {
+  direction: TideDirection;
+  /** `overlay`: white chip on top of a photo. `large`: the bigger chip on the details page. */
+  variant?: 'default' | 'overlay' | 'large';
+};
+
+export function TideChip({ direction, variant = 'default' }: TideChipProps) {
+  const size =
+    variant === 'large'
+      ? 'h-8 gap-1.5 px-3 text-sm leading-5'
+      : 'h-7 gap-1 px-2.5 text-[13px] leading-4';
+  const background = variant === 'overlay' ? 'bg-white/90' : CHIP_BG[direction];
+
   return (
-    <span className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[13px] leading-4 font-semibold text-ocean ${CHIP_BG[direction]}`}>
-      <TideArrowIcon direction={direction} />
+    <span className={`inline-flex flex-none items-center rounded-full font-semibold text-ocean ${size} ${background}`}>
+      <TideArrowIcon direction={direction} size={variant === 'large' ? 16 : 14} />
       {DIRECTION_LABEL[direction]}
     </span>
   );
