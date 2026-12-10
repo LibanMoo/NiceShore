@@ -28,3 +28,9 @@ type BeachResponseDTO struct {
 	CurrentTide    *CurrentTideDTO    `json:"current_tide"`
 	TidePrediction *TidePredictionDTO `json:"tide_prediction"`
 }
+
+// NearbyBeachDTO is a beach from /beaches/nearby: the usual beach fields plus distance_km.
+type NearbyBeachDTO struct {
+	BeachResponseDTO
+	DistanceKm float64 `json:"distance_km"`
+}
