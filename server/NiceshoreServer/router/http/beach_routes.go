@@ -12,6 +12,7 @@ func BeachRoutes(api *gin.RouterGroup) {
 	{
 		beaches.GET("/getAllBeaches", Controller.GetAllBeaches)
 		beaches.GET("/getbeach/:id", Controller.GetBeachInfo)
+		beaches.GET("/nearby", Controller.GetNearbyBeaches)
 
 		// Only admins may add beaches.
 		beaches.POST("/create", middleware.RequireRole("admin", "super_admin"), Controller.CreateBeach)
