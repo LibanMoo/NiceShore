@@ -1,15 +1,44 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "./client";
-import type { Beach, BeachDetailResponse } from "./types";
+import type { Beach, BeachDetailResponse, NearbyResponse } from "./types";
 
 export const keys = {
   beaches: ["beaches"] as const,
   beach: (id: string) => ["beaches", id] as const,
   saved: ["saved-beaches"] as const,
+  nearby: (lat: number, lon: number, radiusKm: number) =>
+    ["beaches", "nearby", lat, lon, radiusKm] as const,
 };
 
 // Every beach request costs WorldTides credits on the server, so keep results for 5 minutes.
 const FIVE_MIN = 5 * 60_000;
+
+/** Only the beaches within radiusKm of the given point, closest first (the server does the filtering). */
+export function useNearbyBeaches(
+  coords: { lat: number; lon: number },
+  radiusKm: number,
+) {
+  const { lat, lon } = coords;
+  return useQuery({
+    queryKey: keys.nearby(lat, lon, radiusKm),
+    queryFn: () => {
+      const params = new URLSearchParams({
+        lat: String(lat),
+        lon: String(lon),
+        radius_km: String(radiusKm),
+      });
+      return api<NearbyResponse>(`/beaches/nearby?${params}`);
+    },
+    // Changing the radius keeps the old list on screen until the new one arrives.
+    placeholderData: keepPreviousData,
+    staleTime: FIVE_MIN,
+  });
+}
 
 export function useBeaches() {
   return useQuery({
