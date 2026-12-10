@@ -37,3 +37,8 @@ export type TideTable = {
 };
 
 export type BeachDetailResponse = { beach: Beach; tides: TideTable };
+
+/** A beach from /beaches/nearby: the usual fields plus how far it is from the search point. */
+export type NearbyBeach = Beach & { distance_km: number };
+
+export type NearbyResponse = { radius_km: number; beaches: NearbyBeach[] };
