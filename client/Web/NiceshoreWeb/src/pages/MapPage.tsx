@@ -1,20 +1,20 @@
 import 'leaflet/dist/leaflet.css';
-import { useMemo } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet';
-import { useBeach, useBeaches } from '../api/beaches';
-import type { Beach } from '../api/types';
+import { Circle, CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet';
+import { useBeach, useNearbyBeaches } from '../api/beaches';
+import type { NearbyBeach } from '../api/types';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { ChevronRightIcon, PinIcon, PinOffIcon, RefreshIcon } from '../components/Icons';
 import { TideChart, TideExtremesList } from '../components/TideChart';
 import { TideChip } from '../components/TideChip';
 import { formatCoords, formatKm, useCoords, type Coords } from '../lib/location';
-import { DIRECTION_LABEL, distanceKm } from '../lib/tides';
+import { DIRECTION_LABEL } from '../lib/tides';
 
-/** Tides are only shown for a beach this close to the user. */
-const TIDE_RANGE_KM = 150;
-
-type Ranked = { beach: Beach; km: number };
+/** Search radius choices. The server allows up to 200 km. */
+const RADII_KM = [10, 30, 100] as const;
+type RadiusKm = (typeof RADII_KM)[number];
+const DEFAULT_RADIUS_KM: RadiusKm = 30;
 
 export default function MapPage() {
   const { coords, status, locate } = useCoords();
@@ -90,19 +90,12 @@ export default function MapPage() {
 type AreaViewProps = { coords: Coords; updating: boolean; updateFailed: boolean; onUpdate: () => void };
 
 function AreaView({ coords, updating, updateFailed, onUpdate }: AreaViewProps) {
-  const { data: beaches, isPending, error } = useBeaches();
-
-  const ranked = useMemo<Ranked[]>(
-    () =>
-      (beaches ?? [])
-        .map((beach) => ({
-          beach,
-          km: distanceKm(coords.lat, coords.lon, Number(beach.latitude), Number(beach.longitude)),
-        }))
-        .sort((a, b) => a.km - b.km),
-    [beaches, coords],
-  );
-  const nearest = ranked[0];
+  const [radiusKm, setRadiusKm] = useState<RadiusKm>(DEFAULT_RADIUS_KM);
+  // The server returns only the beaches inside the radius, closest first.
+  const { data, isPending, isFetching, error, refetch } = useNearbyBeaches(coords, radiusKm);
+  const beaches = data?.beaches ?? [];
+  const nearest = beaches[0];
+  const wider = RADII_KM.find((r) => r > radiusKm);
 
   return (
     <div className="flex flex-col gap-8">
@@ -112,7 +105,7 @@ function AreaView({ coords, updating, updateFailed, onUpdate }: AreaViewProps) {
             <p className="m-0 text-xs leading-4 font-bold tracking-[0.05em] uppercase">Your saved location</p>
             <div className="flex flex-col gap-1">
               <h2 id="map-place" className="m-0 text-[30px] leading-[38px] font-bold text-ocean">
-                {nearest ? `${formatKm(nearest.km)} from ${nearest.beach.name}` : 'Your location'}
+                {nearest ? `${formatKm(nearest.distance_km)} from ${nearest.name}` : 'Your location'}
               </h2>
               <p className="m-0 text-base leading-6">{formatCoords(coords.lat, coords.lon)}</p>
             </div>
@@ -134,18 +127,44 @@ function AreaView({ coords, updating, updateFailed, onUpdate }: AreaViewProps) {
           </section>
 
           <section aria-labelledby="map-near" className="flex flex-col gap-3">
-            <h2 id="map-near" className="m-0 text-[22px] leading-7 font-bold text-ocean">
-              Beaches near you
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="map-near" className="m-0 text-[22px] leading-7 font-bold text-ocean">
+                Beaches near you
+              </h2>
+              <div role="group" aria-label="Search radius" className="flex gap-1.5">
+                {RADII_KM.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={r === radiusKm}
+                    onClick={() => setRadiusKm(r)}
+                    className={`h-9 rounded-full border px-3 text-sm leading-5 whitespace-nowrap ${
+                      r === radiusKm ? 'border-surf bg-foam font-bold text-ocean' : 'border-mist bg-white font-semibold text-ink'
+                    }`}>
+                    {r} km
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {isPending ? (
               <div className="h-36 animate-pulse rounded-3xl bg-sand" />
             ) : error ? (
-              <p className="m-0 rounded-3xl bg-sand p-6">{error.message}</p>
-            ) : ranked.length === 0 ? (
-              <p className="m-0 rounded-3xl bg-sand p-6">No beaches have been added yet.</p>
+              <div role="alert" className="flex flex-wrap items-center gap-4 rounded-3xl bg-sand p-6">
+                <p className="m-0">{error.message}</p>
+                <button type="button" onClick={() => refetch()} className="font-semibold text-sea hover:text-ocean">
+                  Try again
+                </button>
+              </div>
+            ) : beaches.length === 0 ? (
+              <p className="m-0 rounded-3xl bg-sand p-6">No NiceShore beaches within {radiusKm} km of you.</p>
             ) : (
-              <ul className="m-0 flex list-none flex-col divide-y divide-mist overflow-hidden rounded-3xl bg-white p-0 shadow-card">
-                {ranked.slice(0, 3).map(({ beach, km }) => {
+              <ul
+                aria-busy={isFetching}
+                className={`m-0 flex list-none flex-col divide-y divide-mist overflow-hidden rounded-3xl bg-white p-0 shadow-card ${
+                  isFetching ? 'opacity-60' : ''
+                }`}>
+                {beaches.map((beach) => {
                   const tide = beach.tide_prediction;
                   return (
                     <li key={beach.id}>
@@ -153,7 +172,7 @@ function AreaView({ coords, updating, updateFailed, onUpdate }: AreaViewProps) {
                         <span className="flex flex-auto flex-col">
                           <span className="text-base leading-6 font-bold text-ocean">{beach.name}</span>
                           <span className="text-sm leading-5 text-ink">
-                            {formatKm(km)} away
+                            {formatKm(beach.distance_km)} away
                             {tide && ` · ${tide.current_height.toFixed(1)} m ${DIRECTION_LABEL[tide.direction].toLowerCase()}`}
                           </span>
                         </span>
@@ -171,9 +190,9 @@ function AreaView({ coords, updating, updateFailed, onUpdate }: AreaViewProps) {
           aria-labelledby="map-area"
           className="flex min-w-0 flex-[2_1_560px] flex-col overflow-hidden rounded-3xl bg-white shadow-card">
           <h2 id="map-area" className="m-0 px-6 py-4 text-xs leading-4 font-bold tracking-[0.05em] uppercase">
-            Map of your area
+            Map of your area · {radiusKm} km
           </h2>
-          <AreaMap coords={coords} beaches={ranked.slice(0, 10)} />
+          <AreaMap coords={coords} radiusKm={radiusKm} beaches={beaches} />
           <div className="flex flex-wrap gap-5 px-6 py-3 text-[13px] leading-4 font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <span className="size-3 rounded-full border-2 border-white bg-ocean shadow-[0_0_0_1px_#003366]" />
@@ -183,58 +202,83 @@ function AreaView({ coords, updating, updateFailed, onUpdate }: AreaViewProps) {
               <span className="size-2.5 rounded-full border border-ocean bg-surf" />
               Beach
             </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-3 rounded-full border-[1.5px] border-dashed border-sea" />
+              Search area
+            </span>
           </div>
         </section>
       </div>
 
-      {nearest &&
-        (nearest.km <= TIDE_RANGE_KM ? (
-          <NearestTide nearest={nearest} />
-        ) : (
+      {nearest ? (
+        <NearestTide beach={nearest} />
+      ) : (
+        !isPending &&
+        !error && (
           <section className="flex flex-col items-center gap-3 rounded-3xl bg-sand px-8 py-12 text-center">
-            <h2 className="m-0 text-[22px] leading-7 font-bold text-ocean">No beach with tides near you yet</h2>
+            <h2 className="m-0 text-[22px] leading-7 font-bold text-ocean">No beaches within {radiusKm} km</h2>
             <p className="m-0 max-w-[520px] text-base leading-6">
-              Tides are shown within {TIDE_RANGE_KM} km of a NiceShore beach. The closest is {nearest.beach.name}, {formatKm(nearest.km)} away.
+              NiceShore doesn’t have a beach close to you yet. Search a wider area or browse every beach.
             </p>
+            <div className="mt-2 flex flex-wrap justify-center gap-3">
+              {wider && (
+                <button
+                  type="button"
+                  onClick={() => setRadiusKm(wider)}
+                  className="h-13 rounded-xl bg-ocean px-6 text-base leading-5 font-semibold text-white">
+                  Search within {wider} km
+                </button>
+              )}
+              <Link
+                to="/explore"
+                className="flex h-13 items-center justify-center rounded-xl border-[1.5px] border-surf bg-white px-5 text-base leading-5 font-semibold text-ocean">
+                Browse all beaches
+              </Link>
+            </div>
           </section>
-        ))}
+        )
+      )}
     </div>
   );
 }
 
-function AreaMap({ coords, beaches }: { coords: Coords; beaches: Ranked[] }) {
-  const closest = beaches[0];
-  // Fit the user and the closest beach; zoom in on the user alone when there's no beach.
-  const bounds: [number, number][] | undefined = closest
-    ? [
-        [coords.lat, coords.lon],
-        [Number(closest.beach.latitude), Number(closest.beach.longitude)],
-      ]
-    : undefined;
+/** South-west and north-east corners of a box around the search circle, so the map shows the whole radius. */
+function radiusBounds({ lat, lon }: Coords, radiusKm: number): [[number, number], [number, number]] {
+  const dLat = radiusKm / 111.32;
+  const dLon = radiusKm / (111.32 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  return [
+    [lat - dLat, lon - dLon],
+    [lat + dLat, lon + dLon],
+  ];
+}
 
+function AreaMap({ coords, radiusKm, beaches }: { coords: Coords; radiusKm: number; beaches: NearbyBeach[] }) {
   return (
-    <div aria-label={`Map of the area around your location, ${formatCoords(coords.lat, coords.lon)}`} role="region">
+    <div aria-label={`Map of beaches within ${radiusKm} km of your location, ${formatCoords(coords.lat, coords.lon)}`} role="region">
       <MapContainer
-        // Remount when the location changes so the view re-centres.
-        key={`${coords.lat},${coords.lon},${closest?.beach.id ?? ''}`}
-        center={[coords.lat, coords.lon]}
-        zoom={11}
-        bounds={bounds}
-        boundsOptions={{ padding: [48, 48], maxZoom: 13 }}
+        // Remount when the location or radius changes so the view re-fits the search circle.
+        key={`${coords.lat},${coords.lon},${radiusKm}`}
+        bounds={radiusBounds(coords, radiusKm)}
+        boundsOptions={{ padding: [24, 24] }}
         scrollWheelZoom={false}
         className="h-[480px] w-full">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        {beaches.map(({ beach, km }) => (
+        <Circle
+          center={[coords.lat, coords.lon]}
+          radius={radiusKm * 1000}
+          pathOptions={{ color: '#00668A', weight: 1.5, dashArray: '6 6', fillColor: '#00BFFF', fillOpacity: 0.06 }}
+        />
+        {beaches.map((beach) => (
           <CircleMarker
             key={beach.id}
             center={[Number(beach.latitude), Number(beach.longitude)]}
             radius={7}
             pathOptions={{ color: '#003366', weight: 1.5, fillColor: '#00BFFF', fillOpacity: 1 }}>
             <Tooltip>
-              {beach.name} · {formatKm(km)}
+              {beach.name} · {formatKm(beach.distance_km)}
             </Tooltip>
           </CircleMarker>
         ))}
@@ -249,8 +293,7 @@ function AreaMap({ coords, beaches }: { coords: Coords; beaches: Ranked[] }) {
   );
 }
 
-function NearestTide({ nearest }: { nearest: Ranked }) {
-  const { beach, km } = nearest;
+function NearestTide({ beach }: { beach: NearbyBeach }) {
   const { data, isPending, error } = useBeach(beach.id);
   const tide = beach.tide_prediction;
 
@@ -266,7 +309,7 @@ function NearestTide({ nearest }: { nearest: Ranked }) {
           </p>
           {tide && <TideChip direction={tide.direction} variant="large" />}
         </div>
-        <p className="m-0 text-sm leading-5">{formatKm(km)} from you</p>
+        <p className="m-0 text-sm leading-5">{formatKm(beach.distance_km)} from you</p>
         <Link to={`/beach/${beach.id}`} className="self-start text-base leading-5 font-semibold text-sea hover:text-ocean">
           View beach details
         </Link>
