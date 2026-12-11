@@ -1,0 +1,25 @@
+# Keeps the NiceShore API running and restarts it if it crashes or the server reboots.
+# Install: sudo cp deploy/niceshore-api.service /etc/systemd/system/
+[Unit]
+Description=NiceShore API (Go)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=niceshore
+Group=niceshore
+# "current" is a link to the live release; it is read again on every restart.
+WorkingDirectory=/opt/niceshore/current
+ExecStart=/opt/niceshore/current/bin/niceshore-server
+Environment=GIN_MODE=release
+Restart=on-failure
+RestartSec=5
+
+# The API only reads files, so lock everything else down.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
