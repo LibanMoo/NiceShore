@@ -3,11 +3,13 @@
 name: CI
 
 on:
+  # main is covered by deploy.yml, which runs this same CI before deploying.
   push:
-    branches: [development, main]
+    branches: [development]
   pull_request:
     branches: [development, main]
   workflow_dispatch: # adds a "Run workflow" button on the Actions tab
+  workflow_call: # lets deploy.yml run CI first
 
 # A newer push to the same branch cancels the run that is still going.
 concurrency:
@@ -51,6 +53,19 @@ jobs:
 
       - name: Build
         run: go build -o niceshore-server .
+
+  deploy-script:
+    name: Deploy script
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: ShellCheck
+        run: shellcheck --severity=warning deploy/*.sh
+
+      - name: Test deploy.sh (fake server)
+        run: bash deploy/test-deploy.sh
 
   web:
     name: Web (React)
