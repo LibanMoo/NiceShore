@@ -69,7 +69,9 @@ fi
 
 log "Publishing the web app to $WEB_ROOT"
 # .user.ini and .well-known belong to aaPanel (PHP settings, Let's Encrypt): leave them alone.
-rsync -a --delete \
+# --checksum compares file contents: index.html is often the same size in every
+# build, and size + time alone could make rsync skip the new one.
+rsync -a --delete --checksum \
 	--exclude='.user.ini' --exclude='.well-known' --exclude='.htaccess' \
 	"$RELEASE_DIR/web/" "$WEB_ROOT/"
 

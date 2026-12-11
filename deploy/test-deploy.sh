@@ -56,6 +56,9 @@ make_release() {
 	fi
 	chmod +x "$d"/bin/*
 	echo "<h1>$1</h1>" >"$d/web/index.html"
+	# Same size and same timestamp in every release, like a real Vite build can be:
+	# the deploy must still notice the content changed.
+	touch -d '2026-01-01 00:00:00' "$d/web/index.html"
 	if [ "$2" = healthy ]; then touch "$d/HEALTHY"; fi
 }
 
@@ -93,6 +96,7 @@ echo "2. Second, healthy deploy"
 make_release 20260101-000002-bbbbbbb healthy migrate-ok
 check "deploy succeeds" deploy 20260101-000002-bbbbbbb
 check "current points at release 2" [ "$(live)" = 20260101-000002-bbbbbbb ]
+check "web app updated to release 2" grep -q 20260101-000002-bbbbbbb "$WEB/index.html"
 
 echo "3. Broken release (API doesn't start)"
 make_release 20260101-000003-ccccccc broken migrate-ok
