@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"strings"
+
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/database/postgres"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models"
 	"github.com/google/uuid"
@@ -13,7 +15,10 @@ func CreateUser(user *models.User) error {
 func GetUserByEmail(email string) (*models.User, error) {
 	var user models.User
 
-	err := postgres.DB.Where("email = ?", email).First(&user).Error
+	// Compare lower-cased so "Liban@x.com" and "liban@x.com" are the same account.
+	err := postgres.DB.
+		Where("LOWER(email) = ?", strings.ToLower(strings.TrimSpace(email))).
+		First(&user).Error
 
 	if err != nil {
 		return nil, err

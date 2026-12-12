@@ -1,0 +1,117 @@
+# Deploys to the aaPanel server when main changes (or from the Actions tab).
+# CI must pass first. GitHub's machines build everything; the server only
+# receives the finished release over SSH and switches to it.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys at once; a second one waits for the first.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build release
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/NiceshoreServer/go.mod
+          cache-dependency-path: server/NiceshoreServer/go.sum
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/Web/NiceshoreWeb/package-lock.json
+
+      - name: Build server and migrate tool (Linux)
+        working-directory: server/NiceshoreServer
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/release/bin/niceshore-server" .
+          go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/release/bin/niceshore-migrate" ./console/cmd/migrate
+          mkdir -p "$GITHUB_WORKSPACE/release/database"
+          cp -r database/migrations "$GITHUB_WORKSPACE/release/database/migrations"
+
+      - name: Build web app
+        working-directory: client/Web/NiceshoreWeb
+        run: |
+          npm ci
+          npm run build
+          cp -r dist "$GITHUB_WORKSPACE/release/web"
+
+      - name: Package release
+        run: |
+          cp deploy/deploy.sh release/deploy.sh
+          chmod +x release/deploy.sh release/bin/*
+          echo "$GITHUB_SHA" > release/REVISION
+          tar -czf niceshore-release.tar.gz -C release .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niceshore-release
+          path: niceshore-release.tar.gz
+          retention-days: 14
+
+  deploy:
+    name: Deploy to server
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Secrets live in this environment, which only the main branch may use
+    # (Settings > Environments > production > Deployment branches).
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: niceshore-release
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Only connect to the server whose fingerprint we saved: no "trust on first use".
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload and switch to the new release
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          WEB_ROOT: ${{ vars.WEB_ROOT }}
+        run: |
+          test -n "$WEB_ROOT" || { echo "Set the WEB_ROOT variable on the production environment"; exit 1; }
+          RELEASE="/opt/niceshore/releases/$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          SSH=(ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST")
+
+          "${SSH[@]}" "mkdir -p '$RELEASE' && tar -xzf - -C '$RELEASE'" < niceshore-release.tar.gz
+          "${SSH[@]}" "bash '$RELEASE/deploy.sh' '$RELEASE' '$WEB_ROOT'"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

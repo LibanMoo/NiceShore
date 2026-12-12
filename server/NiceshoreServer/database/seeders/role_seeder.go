@@ -1,21 +1,18 @@
 package seeders
 
 import (
-	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/database/postgres"
+	"fmt"
+
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models"
 	"gorm.io/gorm"
 )
 
 func SeedRoles(db *gorm.DB) error {
-	roles := []models.Role{
-		{Name: "user"},
-		{Name: "moderator"},
-		{Name: "admin"},
-		{Name: "super_admin"},
-	}
-
-	for _, role := range roles {
-		postgres.DB.Where("name = ?", role.Name).FirstOrCreate(&role)
+	for _, name := range []string{"user", "moderator", "admin", "super_admin"} {
+		role := models.Role{Name: name}
+		if err := db.Where("name = ?", name).FirstOrCreate(&role).Error; err != nil {
+			return fmt.Errorf("seed role %q: %w", name, err)
+		}
 	}
 	return nil
 }

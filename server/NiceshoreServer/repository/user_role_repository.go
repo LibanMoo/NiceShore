@@ -23,3 +23,17 @@ func UpdateUserRole(userRole *models.UserRole) error {
 func DeleteUserRole(id uuid.UUID) error {
 	return postgres.DB.Delete(&models.UserRole{}, id).Error
 }
+
+// UserHasRole reports whether the user has at least one of the given roles.
+func UserHasRole(userID uuid.UUID, roleNames ...string) (bool, error) {
+	var count int64
+
+	err := postgres.DB.
+		Table("user_roles").
+		Joins("JOIN roles ON roles.id = user_roles.role_id").
+		Where("user_roles.user_id = ? AND roles.name IN ?", userID, roleNames).
+		Where("user_roles.deleted_at IS NULL AND roles.deleted_at IS NULL").
+		Count(&count).Error
+
+	return count > 0, err
+}
