@@ -1,7 +1,6 @@
 -- +goose Up
 SELECT 'up SQL query';
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
 create table users (
     id uuid primary key default gen_random_uuid(),
     full_name varchar(255) not null,
