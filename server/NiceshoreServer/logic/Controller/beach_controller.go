@@ -4,10 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"time"
 
-	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/middleware"
-	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/models/dto"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/repository"
 	"github.com/LibanMoo/NiceShore/server/NiceshoreServer/services"
@@ -15,51 +12,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
-
-func CreateBeach(c *gin.Context) {
-	userID, ok := middleware.CurrentUserID(c)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not signed in"})
-		return
-	}
-
-	var request dto.BeachRequestDTO
-	if err := c.ShouldBindJSON(&request); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	timezone := request.Timezone
-	if timezone == "" {
-		timezone = DefaultTimezone
-	}
-	if _, err := time.LoadLocation(timezone); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid timezone: use an IANA name such as Africa/Mogadishu",
-		})
-		return
-	}
-
-	beach := &models.Beach{
-		Name:        request.Name,
-		Description: request.Description,
-		Longitude:   request.Longitude,
-		Latitude:    request.Latitude,
-		Status:      request.Status,
-		ImageURL:    request.ImageURL,
-		Timezone:    timezone,
-		CreatedBy:   userID,
-		UpdatedBy:   userID,
-	}
-
-	if err := repository.CreateBeach(beach); err != nil {
-		log.Printf("create beach: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create beach"})
-		return
-	}
-
-	c.JSON(http.StatusCreated, gin.H{"beach": beach})
-}
 
 func GetBeachInfo(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
