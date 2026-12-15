@@ -73,3 +73,22 @@ func GetBeachesNear(lat, lon, radiusKm float64, limit int) ([]NearbyBeach, error
 	}).Scan(&beaches).Error
 	return beaches, err
 }
+
+// UpdateBeach reports whether the beach existed. Select lists the columns to
+// write, so empty values (such as a removed photo) are saved too.
+func UpdateBeach(id uuid.UUID, beach *models.Beach) (bool, error) {
+	result := postgres.DB.
+		Model(&models.Beach{}).
+		Where("id = ?", id).
+		Select("Name", "Description", "Longitude", "Latitude", "ImageURL", "Status", "Timezone", "UpdatedBy").
+		Updates(beach)
+
+	return result.RowsAffected > 0, result.Error
+}
+
+// DeleteBeach reports whether the beach existed.
+func DeleteBeach(id uuid.UUID) (bool, error) {
+	result := postgres.DB.Where("id = ?", id).Delete(&models.Beach{})
+
+	return result.RowsAffected > 0, result.Error
+}
