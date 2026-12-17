@@ -37,3 +37,18 @@ func UserHasRole(userID uuid.UUID, roleNames ...string) (bool, error) {
 
 	return count > 0, err
 }
+
+// GetUserRoles returns the names of the user's roles, e.g. ["user", "super_admin"].
+func GetUserRoles(userID uuid.UUID) ([]string, error) {
+	roles := []string{}
+
+	err := postgres.DB.
+		Table("user_roles").
+		Joins("JOIN roles ON roles.id = user_roles.role_id").
+		Where("user_roles.user_id = ?", userID).
+		Where("user_roles.deleted_at IS NULL AND roles.deleted_at IS NULL").
+		Order("roles.name").
+		Pluck("roles.name", &roles).Error
+
+	return roles, err
+}
